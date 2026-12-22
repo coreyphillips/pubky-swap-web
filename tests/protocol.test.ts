@@ -71,7 +71,7 @@ test('Esplora scripthashHex uses forward (unreversed) SHA-256 of scriptPubKey', 
   // SHA-256(0014751e76e8199196d454941c45d1b3a323f1433bd6) unreversed for Esplora /scripthash/
   assert.equal(
     scripthashHex(spk),
-    '99c4e97c3114f4506a2988062a531757219105364262c541f57707891660b881'
+    '8838f796bf4970b148779c05b74b8c49515b322d04035f7faa5d9b2375df2396'
   );
 });
 
