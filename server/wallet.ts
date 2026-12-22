@@ -169,7 +169,7 @@ export async function createServerEngine(
   }
 
   async function quote(direction: Direction, amountSat: number): Promise<Quote> {
-      const currentOffer = offer ?? (await rpc.fetchOffer());
+      const currentOffer = await rpc.fetchOffer();
       offer = currentOffer;
       const minSat = effectiveMinAmountSat(currentOffer);
       const maxSat = currentOffer.max_amount_sat;

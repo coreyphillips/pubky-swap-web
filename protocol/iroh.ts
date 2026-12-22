@@ -66,6 +66,8 @@ export interface NegotiatedAccept {
   proof?: PaykitProof;
 }
 
+class OfferStaleError extends Error {}
+
 function randomUuid(): string {
   return crypto.randomUUID();
 }
@@ -197,122 +199,142 @@ export class PubkySwapRpcClient {
     return reply as unknown as SwapOffer;
   }
 
-  /** Request a live quote using the requested negotiation protocol (with auto Paykit upgrade). */
+  /** Request a live quote using the requested negotiation protocol (with auto Paykit upgrade and offer_stale retry). */
   async requestQuote(params: {
     direction: Direction;
     amountSat: number;
     offer?: SwapOffer;
     negotiation: NegotiationMode;
   }): Promise<NegotiatedQuote> {
-    const offer = params.offer ?? (await this.fetchOffer());
-    const hasPaykitCap = (offer.features ?? []).includes(PAYKIT_CAP_FEATURE);
-    let mode: Exclude<NegotiationMode, 'auto'>;
-    if (params.negotiation === 'auto') {
-      mode = hasPaykitCap ? 'paykit-cap-core' : 'native';
-    } else {
-      mode = params.negotiation;
-    }
-    if ((mode === 'paykit-cap-core' || mode === 'paykit-cap') && !hasPaykitCap) {
-      throw new PublicError('Provider does not advertise paykit-cap-v1. Switch negotiation to auto or native.');
-    }
+    const attempt = async (currentOffer: SwapOffer): Promise<NegotiatedQuote> => {
+      const hasPaykitCap = (currentOffer.features ?? []).includes(PAYKIT_CAP_FEATURE);
+      let mode: Exclude<NegotiationMode, 'auto'>;
+      if (params.negotiation === 'auto') {
+        mode = hasPaykitCap ? 'paykit-cap-core' : 'native';
+      } else {
+        mode = params.negotiation;
+      }
+      if ((mode === 'paykit-cap-core' || mode === 'paykit-cap') && !hasPaykitCap) {
+        throw new PublicError('Provider does not advertise paykit-cap-v1. Switch negotiation to auto or native.');
+      }
 
-    if (mode === 'paykit-cap-core') {
-      const now = Math.floor(Date.now() / 1000);
-      const onchainId = onchainEndpointId(this.network, 'p2wpkh');
-      const rfq: V1RfqMessage = {
-        kind: 'paykit-cap.rfq',
-        version: V1_VERSION,
-        app_id: 'pubky-swap-web',
-        profile: SWAP_PROFILE,
-        flow_id: randomUuid(),
-        key_generation: 0,
-        event_id: randomUuid(),
-        body: {
-          offer_id: offer.offer_id,
-          dir: params.direction,
-          from: params.direction === 'reverse' ? LIGHTNING_ENDPOINT_ID : onchainId,
-          to: params.direction === 'reverse' ? onchainId : LIGHTNING_ENDPOINT_ID,
-          amount_sat: String(params.amountSat),
-        },
-        atomicity_min: V1_ATOMICITY,
-        respond_by: now + 60,
-        valid_until: now + 300,
-      };
-      const reply = await this.exchangeRaw(rfq);
-      if (reply.kind === 'paykit-cap.refusal') {
-        throw new PublicError(formatRejectMessage(reply.body as { code?: string; reason?: string }));
-      }
-      if (reply.kind !== 'paykit-cap.quote') {
-        throw new PublicError('Unexpected reply to Paykit RFQ.');
-      }
-      const quoteMsg = reply as unknown as V1QuoteMessage;
-      const verified = verifyV1Quote(
-        this.clientPubky,
-        this.provider.pubky,
-        rfq,
-        quoteMsg,
-        this.allowedProviderKeys()
-      );
-      verified.native.fee_rate_sat_vb = offer.fee_rate_sat_vb ?? 0;
-      return {
-        quote: verified.native,
-        mode: 'paykit-cap-core',
-        ownerPubky: this.clientPubky,
-        v1: {
+      if (mode === 'paykit-cap-core') {
+        const now = Math.floor(Date.now() / 1000);
+        const onchainId = onchainEndpointId(this.network, 'p2wpkh');
+        const rfq: V1RfqMessage = {
+          kind: 'paykit-cap.rfq',
+          version: V1_VERSION,
+          app_id: 'pubky-swap-web',
+          profile: SWAP_PROFILE,
+          flow_id: randomUuid(),
+          key_generation: 0,
+          event_id: randomUuid(),
+          body: {
+            offer_id: currentOffer.offer_id,
+            dir: params.direction,
+            from: params.direction === 'reverse' ? LIGHTNING_ENDPOINT_ID : onchainId,
+            to: params.direction === 'reverse' ? onchainId : LIGHTNING_ENDPOINT_ID,
+            amount_sat: String(params.amountSat),
+          },
+          atomicity_min: V1_ATOMICITY,
+          respond_by: now + 60,
+          valid_until: now + 300,
+        };
+        const reply = await this.exchangeRaw(rfq);
+        if (reply.kind === 'paykit-cap.refusal') {
+          const body = reply.body as { code?: string; reason?: string };
+          if (body.code === 'offer_stale') throw new OfferStaleError();
+          throw new PublicError(formatRejectMessage(body));
+        }
+        if (reply.kind !== 'paykit-cap.quote') {
+          throw new PublicError('Unexpected reply to Paykit RFQ.');
+        }
+        const quoteMsg = reply as unknown as V1QuoteMessage;
+        const verified = verifyV1Quote(
+          this.clientPubky,
+          this.provider.pubky,
           rfq,
-          quote: quoteMsg,
-          terms: verified.terms,
-          termsHashHex: verified.termsHashHex,
-          signerHex: verified.signerHex,
-        },
-      };
-    }
+          quoteMsg,
+          this.allowedProviderKeys()
+        );
+        verified.native.fee_rate_sat_vb = currentOffer.fee_rate_sat_vb ?? 0;
+        return {
+          quote: verified.native,
+          mode: 'paykit-cap-core',
+          ownerPubky: this.clientPubky,
+          v1: {
+            rfq,
+            quote: quoteMsg,
+            terms: verified.terms,
+            termsHashHex: verified.termsHashHex,
+            signerHex: verified.signerHex,
+          },
+        };
+      }
 
-    if (mode === 'paykit-cap') {
-      const rfq: LegacyRfq = {
+      if (mode === 'paykit-cap') {
+        const rfq: LegacyRfq = {
+          request_id: randomUuid(),
+          offer_id: currentOffer.offer_id,
+          direction: params.direction,
+          amount_sat: params.amountSat,
+          protocol_version: PROTOCOL_VERSION,
+        };
+        const reply = await this.exchangeRaw({ kind: 'paykit-cap.rfq', body: rfq });
+        if (reply.kind === 'paykit-cap.refusal') {
+          const body = reply.body as { code?: string; reason?: string };
+          if (body.code === 'offer_stale') throw new OfferStaleError();
+          throw new PublicError(formatRejectMessage(body));
+        }
+        if (reply.kind !== 'paykit-cap.quote') {
+          throw new PublicError('Unexpected reply to paykit-cap RFQ.');
+        }
+        const signed = reply.body as LegacySignedQuote;
+        verifyLegacyQuote(
+          signed,
+          { owner: this.clientPubky, provider: this.provider.pubky },
+          { offer_id: rfq.offer_id, direction: rfq.direction, amount_sat: rfq.amount_sat },
+          this.allowedProviderKeys().map(k => hex.encode(k))
+        );
+        return {
+          quote: signed.quote,
+          mode: 'paykit-cap',
+          ownerPubky: this.clientPubky,
+          legacy: { rfq, signed },
+        };
+      }
+
+      // Native SwapMessage wire
+      const qreq: SwapMessage = {
+        type: 'QuoteRequest',
         request_id: randomUuid(),
-        offer_id: offer.offer_id,
+        offer_id: currentOffer.offer_id,
+        client_pkarr: this.clientPubky,
         direction: params.direction,
         amount_sat: params.amountSat,
         protocol_version: PROTOCOL_VERSION,
+        features: [],
       };
-      const reply = await this.exchangeRaw({ kind: 'paykit-cap.rfq', body: rfq });
-      if (reply.kind === 'paykit-cap.refusal') {
-        throw new PublicError(formatRejectMessage(reply.body as { code?: string; reason?: string }));
+      const reply = await this.exchangeRaw(qreq);
+      if (reply.type === 'Reject') {
+        const rej = reply as { code?: string; reason?: string };
+        if (rej.code === 'offer_stale') throw new OfferStaleError();
+        throw new PublicError(formatRejectMessage(rej));
       }
-      if (reply.kind !== 'paykit-cap.quote') {
-        throw new PublicError('Unexpected reply to paykit-cap RFQ.');
-      }
-      const signed = reply.body as LegacySignedQuote;
-      verifyLegacyQuote(
-        signed,
-        { owner: this.clientPubky, provider: this.provider.pubky },
-        { offer_id: rfq.offer_id, direction: rfq.direction, amount_sat: rfq.amount_sat },
-        this.allowedProviderKeys().map(k => hex.encode(k))
-      );
-      return {
-        quote: signed.quote,
-        mode: 'paykit-cap',
-        ownerPubky: this.clientPubky,
-        legacy: { rfq, signed },
-      };
-    }
-
-    // Native SwapMessage wire
-    const qreq: SwapMessage = {
-      type: 'QuoteRequest',
-      request_id: randomUuid(),
-      offer_id: offer.offer_id,
-      client_pkarr: this.clientPubky,
-      direction: params.direction,
-      amount_sat: params.amountSat,
-      protocol_version: PROTOCOL_VERSION,
-      features: [],
+      if (reply.type !== 'Quote') throw new PublicError('Unexpected reply to quote request.');
+      return { quote: reply as unknown as WireQuote, mode: 'native', ownerPubky: this.clientPubky };
     };
-    const reply = await this.exchangeRaw(qreq);
-    if (reply.type === 'Reject') throw new PublicError(formatRejectMessage(reply as { code?: string; reason?: string }));
-    if (reply.type !== 'Quote') throw new PublicError('Unexpected reply to quote request.');
-    return { quote: reply as unknown as WireQuote, mode: 'native', ownerPubky: this.clientPubky };
+
+    const initialOffer = params.offer ?? (await this.fetchOffer());
+    try {
+      return await attempt(initialOffer);
+    } catch (err) {
+      if (err instanceof OfferStaleError) {
+        const refreshed = await this.fetchOffer();
+        return await attempt(refreshed);
+      }
+      throw err;
+    }
   }
 
   /** Commit to a quoted swap and verify any signed Paykit contract returned by the provider. */

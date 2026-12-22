@@ -426,7 +426,7 @@ export function createExternalEngine(
 
       const client = ensureRpc();
       const c = ensureChain();
-      const currentOffer = offer ?? (await client.fetchOffer());
+      const currentOffer = await client.fetchOffer();
       offer = currentOffer;
 
       const minSat = effectiveMinAmountSat(currentOffer);
@@ -547,7 +547,7 @@ export function createExternalEngine(
       let activeQuote = reviewed.negotiated;
       const nowUnix = Math.floor(Date.now() / 1000);
       if (activeQuote.ownerPubky !== client.clientPubky || activeQuote.quote.valid_until_unix <= nowUnix + 15) {
-        const currentOffer = offer ?? (await client.fetchOffer());
+        const currentOffer = await client.fetchOffer();
         offer = currentOffer;
         const fresh = await client.requestQuote({
           direction: reviewed.direction,
