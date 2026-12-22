@@ -56,6 +56,7 @@ type IrohModule = typeof import('@daviroo/iroh-web');
 export interface NegotiatedQuote {
   quote: WireQuote;
   mode: Exclude<NegotiationMode, 'auto'>;
+  ownerPubky: string;
   v1?: { rfq: V1RfqMessage; quote: V1QuoteMessage; terms: V1Terms; termsHashHex: string; signerHex: string };
   legacy?: { rfq: LegacyRfq; signed: LegacySignedQuote };
 }
@@ -256,6 +257,7 @@ export class PubkySwapRpcClient {
       return {
         quote: verified.native,
         mode: 'paykit-cap-core',
+        ownerPubky: this.clientPubky,
         v1: {
           rfq,
           quote: quoteMsg,
@@ -291,6 +293,7 @@ export class PubkySwapRpcClient {
       return {
         quote: signed.quote,
         mode: 'paykit-cap',
+        ownerPubky: this.clientPubky,
         legacy: { rfq, signed },
       };
     }
@@ -309,7 +312,7 @@ export class PubkySwapRpcClient {
     const reply = await this.exchangeRaw(qreq);
     if (reply.type === 'Reject') throw new PublicError(formatRejectMessage(reply as { code?: string; reason?: string }));
     if (reply.type !== 'Quote') throw new PublicError('Unexpected reply to quote request.');
-    return { quote: reply as unknown as WireQuote, mode: 'native' };
+    return { quote: reply as unknown as WireQuote, mode: 'native', ownerPubky: this.clientPubky };
   }
 
   /** Commit to a quoted swap and verify any signed Paykit contract returned by the provider. */

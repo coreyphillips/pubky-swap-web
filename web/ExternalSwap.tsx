@@ -142,18 +142,18 @@ function Recovery({ engine, review, onBack }: Props & { review?: Review; onBack?
     setBusy(true);
     fail('');
     const form = new FormData(e.currentTarget);
-    const passphrase = password.current?.value ?? '';
-    const repeated = repeat.current?.value;
-    if (create && passphrase !== repeated) {
-      fail('The passphrases do not match.');
-      setBusy(false);
-      repeat.current?.select();
-      return;
-    }
-    if (password.current) password.current.value = '';
-    if (repeat.current) repeat.current.value = '';
     try {
       if (!engine.unlocked) {
+        const passphrase = password.current?.value ?? '';
+        const repeated = repeat.current?.value;
+        if (create && passphrase !== repeated) {
+          fail('The passphrases do not match.');
+          setBusy(false);
+          repeat.current?.select();
+          return;
+        }
+        if (password.current) password.current.value = '';
+        if (repeat.current) repeat.current.value = '';
         if (!slot) return;
         const file = form.get('backup');
         const backup = file instanceof File ? await file.text() : undefined;
@@ -232,7 +232,7 @@ function Recovery({ engine, review, onBack }: Props & { review?: Review; onBack?
           </p>
         )}
         {blocked ? null : (
-          <button className="primary" disabled={busy || (!unlocked && !slot)}>
+          <button type="submit" className="primary" disabled={busy || (!unlocked && !slot)}>
             {busy
               ? 'Verifying...'
               : !slot && !unlocked
@@ -250,7 +250,7 @@ function Recovery({ engine, review, onBack }: Props & { review?: Review; onBack?
             Edit swap
           </button>
         )}
-        {create && (
+        {!unlocked && create && (
           <a href="#restore" className="text-link">
             Restore an existing backup
           </a>

@@ -538,9 +538,35 @@ export function createExternalEngine(
       if (!vault || !proposal || proposal !== reviewed) {
         throw new PublicError('Unlock recovery and review a fresh quote first.');
       }
-      proposal = undefined;
       const client = ensureRpc();
       const c = ensureChain();
+
+      // Quotes requested before unlocking the recovery vault used an ephemeral Pubky identity.
+      // Paykit signed quotes bind `terms.owner`, so re-quote under the unlocked vault identity
+      // (verifying fees did not increase above what the user reviewed) before committing.
+      let activeQuote = reviewed.negotiated;
+      const nowUnix = Math.floor(Date.now() / 1000);
+      if (activeQuote.ownerPubky !== client.clientPubky || activeQuote.quote.valid_until_unix <= nowUnix + 15) {
+        const currentOffer = offer ?? (await client.fetchOffer());
+        offer = currentOffer;
+        const fresh = await client.requestQuote({
+          direction: reviewed.direction,
+          amountSat: reviewed.amountSat,
+          offer: currentOffer,
+          negotiation,
+        });
+        validateQuote(
+          fresh.quote,
+          { direction: reviewed.direction, amount_sat: reviewed.amountSat },
+          Math.floor(Date.now() / 1000),
+          policy
+        );
+        if (fresh.quote.fee_sat > reviewed.feeSat) {
+          throw new PublicError('The provider fee increased while unlocking recovery. Select Edit swap to review a fresh quote.');
+        }
+        activeQuote = fresh;
+      }
+
       const branch = generateBranchKeypair();
       let paymentHashBytes: Uint8Array;
       let preimageHex: string | undefined;
@@ -556,9 +582,9 @@ export function createExternalEngine(
       }
 
       const tipHeight = await sampleHeight(true);
-      const committed = await client.commitSwap(reviewed.negotiated, {
+      const committed = await client.commitSwap(activeQuote, {
         script_type: 'p2wsh',
-        quote_id: reviewed.negotiated.quote.quote_id,
+        quote_id: activeQuote.quote.quote_id,
         client_pkarr: client.clientPubky,
         direction: reviewed.direction,
         payment_hash_hex: hex.encode(paymentHashBytes),
@@ -567,7 +593,7 @@ export function createExternalEngine(
         invoice: reviewed.direction === 'submarine' ? invoiceStr : null,
       });
 
-      validateAccept(committed.accept, reviewed.negotiated.quote, tipHeight, policy);
+      validateAccept(committed.accept, activeQuote.quote, tipHeight, policy);
       const verified = verifyP2wshContract(
         committed.accept,
         reviewed.direction,
@@ -576,36 +602,46 @@ export function createExternalEngine(
         network
       );
 
+      const expectedInvoiceSat =
+        reviewed.direction === 'reverse' ? activeQuote.quote.total_sat : activeQuote.quote.amount_sat;
+      const expectedOnchainSat =
+        reviewed.direction === 'submarine' ? activeQuote.quote.total_sat : activeQuote.quote.amount_sat;
+
+      let invoiceExpiresAtMs = Date.now() + 3_600_000;
       if (reviewed.direction === 'reverse') {
         if (!committed.accept.invoice) throw new PublicError('Provider did not return a hold invoice.');
         const decoded = decodeBolt11(committed.accept.invoice);
         if (decoded.paymentHashHex !== hex.encode(paymentHashBytes)) {
           throw new PublicError('Provider hold invoice payment hash does not match ours.');
         }
-        if (decoded.amountMsat !== BigInt(reviewed.invoiceSat) * 1000n) {
+        if (decoded.amountMsat !== BigInt(expectedInvoiceSat) * 1000n) {
           throw new PublicError('Provider hold invoice amount does not match the quote.');
         }
         invoiceStr = committed.accept.invoice;
+        invoiceExpiresAtMs = Math.min(decoded.expiresAtUnix * 1000, Date.now() + 3_600_000);
+      } else {
+        const decoded = decodeBolt11(invoiceStr);
+        invoiceExpiresAtMs = Math.min(decoded.expiresAtUnix * 1000 - 600_000, Date.now() + 3_600_000);
       }
 
       const record: VaultSwapRecord = {
         id: committed.accept.swap_id,
-        quoteId: reviewed.negotiated.quote.quote_id,
+        quoteId: activeQuote.quote.quote_id,
         providerPubky,
         network,
         direction: reviewed.direction,
         createdAt: Date.now(),
         state: reviewed.direction === 'reverse' ? 'PAYING' : 'CREATED',
-        amountSat: reviewed.amountSat,
-        onchainAmountSat: reviewed.onchainAmountSat,
-        invoiceSat: reviewed.invoiceSat,
-        feeSat: reviewed.feeSat,
-        serviceFeeSat: reviewed.serviceFeeSat,
-        onchainFeeSat: reviewed.onchainFeeSat,
-        confirmations: reviewed.confirmations,
-        timeoutBlocks: reviewed.timeoutBlocks,
+        amountSat: activeQuote.quote.amount_sat,
+        onchainAmountSat: expectedOnchainSat,
+        invoiceSat: expectedInvoiceSat,
+        feeSat: activeQuote.quote.fee_sat,
+        serviceFeeSat: activeQuote.quote.service_fee_sat ?? activeQuote.quote.fee_sat,
+        onchainFeeSat: activeQuote.quote.onchain_fee_sat ?? 0,
+        confirmations: effectiveConfirmations(policy, activeQuote.quote.required_confirmations),
+        timeoutBlocks: activeQuote.quote.htlc_timeout_blocks,
         refundHeight: committed.accept.timeout_block_height,
-        expiresAt: reviewed.negotiated.quote.valid_until_unix * 1000,
+        expiresAt: Math.max(activeQuote.quote.valid_until_unix * 1000, invoiceExpiresAtMs),
         paymentHashHex: hex.encode(paymentHashBytes),
         preimageHex,
         branchSecretHex: hex.encode(branch.secretKey),
@@ -619,6 +655,7 @@ export function createExternalEngine(
         paykitProof: committed.proof,
       };
       await vault.upsertSwap(record);
+      proposal = undefined;
       return record.id;
     }, 'Could not create or verify the swap contract. Check history before retrying.');
   }
