@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, Clock3, LoaderCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock3, LoaderCircle } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PublicError } from '../shared.js';
 import type { ExternalEngine, ExternalSwap, PaymentInstructions } from './external.js';
@@ -88,26 +88,26 @@ export function PaymentRequest({ engine, swap, backup }: Props) {
           ? 'Did you send the payment?'
           : pay
             ? reverse
-              ? 'Pay with Lightning'
+              ? 'Pay Lightning hold invoice'
               : 'Send Bitcoin to HTLC'
             : saved
-              ? 'Before you pay'
-              : 'Save your recovery backup';
+              ? 'Step 2: Reveal payment details'
+              : 'Step 1: Save your backup';
 
   return (
     <section className="payment-request" aria-label="Payment instructions">
       <div className="row payment-heading">
         <h2 aria-live="polite">{headingText}</h2>
         {!expired && step !== 'confirm' && (
-          <span className="payment-time" role="timer">
-            <Clock3 size={15} /> {Math.floor(remaining / 60)}m {String(remaining % 60).padStart(2, '0')}s left
+          <span className="payment-time pill" role="timer">
+            <Clock3 size={14} /> {Math.floor(remaining / 60)}m {String(remaining % 60).padStart(2, '0')}s left
           </span>
         )}
       </div>
       {step === 'confirm' ? (
         <>
           <p className="note">
-            Only continue if your wallet shows a sent or pending payment. This hides payment instructions for this swap while Pubky Swap Web watches Esplora for funding.
+            Continue only if your wallet shows a sent or pending payment. This hides the payment details for this swap while Pubky Swap Web watches Esplora for on-chain funding.
           </p>
           <button type="button" className="primary" onClick={() => void monitor()}>
             Start monitoring
@@ -119,7 +119,7 @@ export function PaymentRequest({ engine, swap, backup }: Props) {
       ) : expired ? (
         <>
           <p role="status" className="mainnet-warning note">
-            Do not send any new funds. Keep this tab open if you already sent a payment.
+            This payment window closed. Do not send a new payment. If you already paid, monitor it below.
           </p>
           <button type="button" className="secondary" onClick={() => setStep('confirm')}>
             Monitor a payment already sent
@@ -128,7 +128,7 @@ export function PaymentRequest({ engine, swap, backup }: Props) {
       ) : step === 'returned' ? (
         <>
           <p role="status" className="note">
-            Payment details were hidden while you switched tabs. Check your wallet first so you never pay twice.
+            Payment details were hidden while you switched apps so you never pay twice. Check your wallet first.
           </p>
           <button type="button" className="primary" onClick={() => setStep('confirm')}>
             I sent the payment
@@ -152,40 +152,46 @@ export function PaymentRequest({ engine, swap, backup }: Props) {
             )}
             <p className="note">
               {reverse
-                ? 'Scan or copy the hold invoice and pay once. Lightning stays pending until the on-chain HTLC confirms and Pubky Swap Web claims it.'
+                ? 'Pay once from your Lightning wallet. It stays pending until the provider funds the HTLC and Pubky Swap Web claims it at ' +
+                  swap.confirmations +
+                  (swap.confirmations === 1 ? ' confirmation.' : ' confirmations.')
                 : 'Send the exact amount in one output, once. Add your wallet miner fee separately.'}
             </p>
           </div>
           <CopyValue compactInvoice={reverse} label={reverse ? 'Lightning hold invoice' : 'HTLC deposit address'} value={pay.value} />
           {!reverse && <CopyValue label="Bitcoin payment URI" value={pay.uri} />}
           <button type="button" className="primary" onClick={() => setStep('confirm')}>
-            I sent the payment
+            I sent the payment <ArrowRight size={17} />
           </button>
         </>
       ) : step === 'checking' ? (
         <p className="payment-check" role="status">
-          <LoaderCircle size={18} className="spin" /> Checking payment window...
+          <LoaderCircle size={18} className="spin" /> Verifying payment window...
         </p>
       ) : (
         <>
-          {!saved && (
+          {saved ? (
+            <p className="verified note">
+              <CheckCircle2 size={16} /> Encrypted recovery backup saved
+            </p>
+          ) : (
             <p className="muted note">
-              Save the encrypted recovery file before paying. It protects your preimage, claim/refund branch key, Pubky identity, and signed Paykit contract.
+              Save your encrypted <code>.vault</code> backup before paying. It stores your preimage, claim/refund key, Pubky identity, and signed Paykit contract.
             </p>
           )}
           <div className={saved ? '' : 'first-backup'}>{backup(() => setSaved(true))}</div>
           {saved && (
             <form className="setup" onSubmit={show}>
               <label className="browser-consent">
-                <input type="checkbox" required />I saved my encrypted backup and have not sent this payment.
+                <input type="checkbox" required />I saved my encrypted backup and have not paid yet.
               </label>
-              <button className="primary">
+              <button type="submit" className="primary">
                 {reverse ? 'Show Lightning invoice' : 'Show HTLC deposit address'} <ArrowRight size={16} />
               </button>
             </form>
           )}
           <button type="button" className="text-link" onClick={() => setStep('confirm')}>
-            Monitor a payment already sent
+            I already sent this payment
           </button>
         </>
       )}

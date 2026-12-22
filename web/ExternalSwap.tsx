@@ -70,10 +70,35 @@ function providerLabel(config: SwapConfig) {
   if (!config.provider.trim()) return 'No provider configured (set in Advanced or try Demo)';
   const saved = savedProviders(config.network).find(item => item.provider === config.provider);
   const short = config.provider.slice(0, 10) + '...' + config.provider.slice(-6);
+  const confs = config.reverseConfirmations ?? 1;
+  const confLabel = confs + (confs === 1 ? ' conf' : ' confs');
   if (config.network === 'mainnet' && config.provider === DEFAULT_MAINNET_PROVIDER) {
-    return (saved?.name ?? 'Default mainnet provider') + ' · ' + short;
+    return (saved?.name ?? 'Default mainnet provider') + ' · ' + short + ' · ' + confLabel;
   }
-  return saved ? saved.name + ' · ' + short : short;
+  return (saved ? saved.name + ' · ' + short : short) + ' · ' + confLabel;
+}
+
+function FlowSteps({ current }: { current: 1 | 2 | 3 }) {
+  const items: Array<[1 | 2 | 3, string]> = [
+    [1, 'Setup'],
+    [2, 'Review'],
+    [3, 'Protect'],
+  ];
+  return (
+    <ol className="flow-steps" aria-label="Swap creation steps">
+      {items.map(([num, label]) => {
+        const state = num < current ? 'done' : num === current ? 'active' : 'pending';
+        return (
+          <li key={num} className={'flow-step ' + state} aria-current={num === current ? 'step' : undefined}>
+            <span className="flow-num" aria-hidden="true">
+              {num < current ? <Check size={12} strokeWidth={2.8} /> : num}
+            </span>
+            <span>{label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 function Backup({ engine, saved }: Props & { saved?: () => void }) {
@@ -111,11 +136,23 @@ function Recovery({ engine, review, onBack }: Props & { review?: Review; onBack?
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
+  const [passLen, setPassLen] = useState(0);
+  const [confirmLen, setConfirmLen] = useState(0);
+  const [passMatches, setPassMatches] = useState(false);
   const password = useRef<HTMLInputElement>(null);
   const repeat = useRef<HTMLInputElement>(null);
   const restore = slot === 'restore';
   const unlocked = engine.unlocked;
   const create = slot === 'create';
+
+  function syncPassCheck() {
+    const a = password.current?.value ?? '';
+    const b = repeat.current?.value ?? '';
+    setPassLen(a.length);
+    setConfirmLen(b.length);
+    setPassMatches(a.length > 0 && a === b);
+    if (error) fail('');
+  }
 
   useEffect(() => {
     if (unlocked) return;
@@ -154,6 +191,9 @@ function Recovery({ engine, review, onBack }: Props & { review?: Review; onBack?
         }
         if (password.current) password.current.value = '';
         if (repeat.current) repeat.current.value = '';
+        setPassLen(0);
+        setConfirmLen(0);
+        setPassMatches(false);
         if (!slot) return;
         const file = form.get('backup');
         const backup = file instanceof File ? await file.text() : undefined;
@@ -172,9 +212,31 @@ function Recovery({ engine, review, onBack }: Props & { review?: Review; onBack?
     }
   }
 
+  const createIncomplete = !unlocked && create && (passLen < 12 || !passMatches);
+  const submitLabel = busy
+    ? review && !restore
+      ? 'Creating swap...'
+      : 'Unlocking vault...'
+    : !slot && !unlocked
+      ? 'Checking saved swaps...'
+      : restore
+        ? 'Restore swaps'
+        : review
+          ? unlocked
+            ? 'Create swap'
+            : create
+              ? 'Create vault & swap'
+              : 'Unlock & create swap'
+          : 'Unlock & resume swaps';
+
   return (
     <form onSubmit={submit} autoComplete="off" className="recovery-form">
       <fieldset disabled={busy} className="setup">
+        {unlocked && review && (
+          <p className="verified note">
+            <ShieldCheck size={16} /> Recovery vault unlocked for this session
+          </p>
+        )}
         {!unlocked && slot && (
           <>
             <h2>{create ? 'Protect your swaps' : restore ? 'Restore from backup' : 'Unlock recovery'}</h2>
@@ -198,13 +260,38 @@ function Recovery({ engine, review, onBack }: Props & { review?: Review; onBack?
                 minLength={12}
                 autoComplete="off"
                 placeholder="At least 12 characters"
+                onInput={syncPassCheck}
               />
             </label>
             {create && (
-              <label>
-                Confirm passphrase
-                <input type="password" required ref={repeat} minLength={12} autoComplete="off" />
-              </label>
+              <>
+                <label>
+                  Confirm passphrase
+                  <input
+                    type="password"
+                    required
+                    ref={repeat}
+                    minLength={12}
+                    autoComplete="off"
+                    placeholder="Re-enter your passphrase"
+                    onInput={syncPassCheck}
+                  />
+                </label>
+                {(passLen > 0 || confirmLen > 0) && (
+                  <div className="passphrase-hints" aria-live="polite">
+                    <span className={'passphrase-hint ' + (passLen >= 12 ? 'ok' : 'warn')}>
+                      {passLen >= 12 ? <Check size={13} /> : null}
+                      {passLen >= 12 ? 'At least 12 characters' : `${12 - passLen} more ${12 - passLen === 1 ? 'character' : 'characters'} needed`}
+                    </span>
+                    {confirmLen > 0 && (
+                      <span className={'passphrase-hint ' + (passMatches ? 'ok' : 'warn')}>
+                        {passMatches ? <Check size={13} /> : null}
+                        {passMatches ? 'Passphrases match' : 'Passphrases do not match yet'}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </>
             )}
             {engine.config.network === 'mainnet' && (
               <>
@@ -232,17 +319,8 @@ function Recovery({ engine, review, onBack }: Props & { review?: Review; onBack?
           </p>
         )}
         {blocked ? null : (
-          <button type="submit" className="primary" disabled={busy || (!unlocked && !slot)}>
-            {busy
-              ? 'Verifying...'
-              : !slot && !unlocked
-                ? 'Checking saved swaps...'
-                : restore
-                  ? 'Restore swaps'
-                  : review
-                    ? 'Create swap'
-                    : 'Resume swaps'}{' '}
-            <ArrowRight size={18} />
+          <button type="submit" className="primary" disabled={busy || (!unlocked && !slot) || createIncomplete}>
+            {submitLabel} <ArrowRight size={18} />
           </button>
         )}
         {onBack && (
@@ -300,8 +378,8 @@ function Totals({ data }: { data: Review | ExternalSwap }) {
             <dd>{sats(fee)}</dd>
           </>
         )}
-        <dt>Funding confirmations</dt>
-        <dd>{data.confirmations}</dd>
+        <dt>{reverse ? 'Claim after' : 'Funding confirmations'}</dt>
+        <dd>{data.confirmations} {data.confirmations === 1 ? 'confirmation' : 'confirmations'}</dd>
         <dt>HTLC timeout</dt>
         <dd>{data.timeoutBlocks} blocks</dd>
       </dl>
@@ -426,6 +504,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
           <h1>{protect ? 'Swap recovery' : 'Review swap'}</h1>
           <NetworkBadge network={network} />
         </div>
+        <FlowSteps current={protect ? 3 : 2} />
         {review.paykitSigned && (
           <p className="verified note">
             <ShieldCheck size={16} /> Provider signed this quote with Paykit Capabilities ({review.negotiated.mode})
@@ -450,7 +529,9 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
                 <strong>Keep this tab open.</strong>{' '}
                 {review.invoice
                   ? 'After you deposit on-chain, the provider pays your invoice once confirmed. Refund is available after the timelock.'
-                  : 'Pubky Swap Web automatically broadcasts your claim once the HTLC reaches required confirmations.'}
+                  : 'Pubky Swap Web automatically broadcasts your claim once the HTLC reaches ' +
+                    review.confirmations +
+                    (review.confirmations === 1 ? ' confirmation.' : ' confirmations.')}
               </span>
             </p>
           </>
@@ -483,6 +564,8 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
         ? 'bcrt1... or pubky://...'
         : 'tb1... or pubky://...';
 
+  const quickPresets = [25_000, 50_000, 100_000, 250_000];
+
   return (
     <>
       {!engine.unlocked && saved === true && !file && (
@@ -495,6 +578,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
           <h1>Swap Bitcoin</h1>
           <NetworkBadge network={network} />
         </div>
+        <FlowSteps current={1} />
         <p className="swap-intro" aria-live="polite">
           {reverse
             ? 'Pay a Lightning hold invoice to receive bitcoin on-chain (supports Paykit Pubky IDs).'
@@ -535,7 +619,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
                     aria-label="On-chain amount in sats"
                     required
                     inputMode="numeric"
-                    placeholder="100,000"
+                    placeholder="50,000"
                     value={amount}
                     onChange={e => {
                       fail(undefined);
@@ -551,6 +635,24 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
                     }}
                   />
                   <span className="unit">sats</span>
+                </div>
+                <div className="preset-row" aria-label="Quick satoshi amounts">
+                  {quickPresets.map(val => {
+                    const active = parseAmount(amount) === val;
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        className={'preset-chip' + (active ? ' active' : '')}
+                        onClick={() => {
+                          fail(undefined);
+                          setAmount(val.toLocaleString('en-US'));
+                        }}
+                      >
+                        {val / 1000}k
+                      </button>
+                    );
+                  })}
                 </div>
                 <p className={error?.field === 'amount' ? 'error' : 'muted note'}>
                   {error?.field === 'amount' ? error.text : 'The claim miner fee is deducted from this HTLC output.'}

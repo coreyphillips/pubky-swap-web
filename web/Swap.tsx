@@ -403,6 +403,15 @@ export function Detail({
   );
 }
 
+function statusTone(swap: Swap): 'done' | 'attention' | 'active' {
+  if ('providerRefunded' in swap && swap.providerRefunded) return 'attention';
+  if ('deadline' in swap && swap.deadline) return 'attention';
+  if (swap.action && swap.action !== 'confirm') return 'attention';
+  if (['EXPIRED', 'CANCELLED', 'PAYMENT_FAILED'].includes(swap.state)) return 'attention';
+  if (['CLAIMED', 'SETTLED', 'REFUNDED'].includes(swap.state)) return 'done';
+  return 'active';
+}
+
 export function Activity({ swaps, badge }: { swaps: Swap[]; badge?: ReactNode }) {
   return (
     <section className="card activity">
@@ -423,13 +432,20 @@ export function Activity({ swaps, badge }: { swaps: Swap[]; badge?: ReactNode })
         swaps.map(swap => (
           <a key={swap.id} href={'#swap/' + swap.id} className="history-row">
             <Coin lightning={swap.direction === 'reverse'} />
-            <span>
-              <b>{sats(swap.amountSat)}</b>
+            <span className="history-meta">
+              <span className="history-headline">
+                <b>{sats(swap.amountSat)}</b>
+                {swap.paykitProof && (
+                  <span className="paykit-mini-badge">
+                    <ShieldCheck size={12} /> Paykit
+                  </span>
+                )}
+              </span>
               <small>
                 {swap.direction === 'reverse' ? 'Lightning to on-chain' : 'On-chain to Lightning'} · {date(swap.createdAt)}
               </small>
             </span>
-            <span className="history-status">{title(swap)}</span>
+            <span className={'history-status ' + statusTone(swap)}>{title(swap)}</span>
             <ChevronRight size={16} />
           </a>
         ))

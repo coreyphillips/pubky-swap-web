@@ -38,17 +38,16 @@ export function PaykitView({
 
   const identityKeys = externalEngine?.paykitIdentity();
 
-  async function lookup(e: FormEvent) {
-    e.preventDefault();
-    if (busy || !query.trim()) return;
+  async function resolvePubky(target: string) {
+    if (busy || !target.trim()) return;
     setBusy(true);
     fail('');
     setProfile(undefined);
     try {
       const result = browser
-        ? await resolvePaykitProfile(query.trim(), gateway.trim() || DEFAULT_PAYKIT_GATEWAY)
+        ? await resolvePaykitProfile(target.trim(), gateway.trim() || DEFAULT_PAYKIT_GATEWAY)
         : await post<ResolvedPaykitProfile>('paykit-resolve', {
-            pubky: query.trim(),
+            pubky: target.trim(),
             gateway: gateway.trim() || DEFAULT_PAYKIT_GATEWAY,
           });
       setProfile(result);
@@ -57,6 +56,11 @@ export function PaykitView({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function lookup(e: FormEvent) {
+    e.preventDefault();
+    await resolvePubky(query);
   }
 
   async function useAsProvider(pubky: string, wireNet?: string) {
@@ -114,6 +118,21 @@ export function PaykitView({
               }}
             />
           </label>
+          {connection.provider && (
+            <div className="quick-fill">
+              <button
+                type="button"
+                className="preset-chip"
+                disabled={busy}
+                onClick={() => {
+                  setQuery(connection.provider);
+                  void resolvePubky(connection.provider);
+                }}
+              >
+                Inspect active provider ({connection.provider.slice(0, 8)}...{connection.provider.slice(-4)})
+              </button>
+            </div>
+          )}
           <label>
             Pubky Homeserver gateway
             <input

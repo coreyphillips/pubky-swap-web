@@ -55,6 +55,8 @@ import {
 import { EncryptedVault } from '../protocol/vault.js';
 import { DEFAULT_MAINNET_PROVIDER } from '../shared.js';
 import { scripthashHex } from '../protocol/esplora.js';
+import { closeAdvice, swapSteps } from '../web/progress.js';
+import type { ExternalSwap } from '../web/external.js';
 import { defaultConfig } from '../web/providers.js';
 import {
   endpointIdToPubky,
@@ -506,4 +508,97 @@ test('EncryptedVault encrypts, persists, restores, and rejects wrong passphrases
   );
   assert.equal(restored.identityPubky(), pubky);
   restored.close();
+});
+
+test('swapSteps and closeAdvice reflect reverse and submarine milestones cleanly', () => {
+  const baseReverse: ExternalSwap = {
+    id: uuidOf(10),
+    quoteId: uuidOf(11),
+    direction: 'reverse',
+    state: 'PAYING',
+    amountSat: 50_000,
+    invoiceSat: 52_495,
+    onchainAmountSat: 50_000,
+    feeSat: 2_495,
+    serviceFeeSat: 1_100,
+    onchainFeeSat: 1_395,
+    confirmations: 1,
+    timeoutBlocks: 144,
+    createdAt: 1_800_000_000_000,
+    expiresAt: 1_800_000_300_000,
+    address: 'bc1qexample',
+    htlcAddress: 'bc1qhtlc',
+    paymentHash: '11'.repeat(32),
+    refundHeight: 981_350,
+    funded: false,
+    paymentSent: false,
+    previouslyFunded: false,
+    canRefund: false,
+    deadline: false,
+    providerRefunded: false,
+    syncIssue: false,
+    paykitProof: {
+      wire: 'paykit-cap-core',
+      termsHash: 'aa'.repeat(32),
+      commitHash: 'bb'.repeat(32),
+      contractHash: 'cc'.repeat(32),
+      signerKey: 'dd'.repeat(32),
+      quoteSig: 'sig1',
+      contractSig: 'sig3',
+      keyGeneration: 1,
+      verified: true,
+    },
+  };
+
+  // Awaiting payment
+  const awaiting = swapSteps(baseReverse, undefined);
+  assert.equal(awaiting.length, 4);
+  assert.equal(awaiting[0].label, 'Paykit contract verified');
+  assert.equal(awaiting[0].state, 'done');
+  assert.equal(awaiting[1].state, 'active');
+  assert.equal(awaiting[2].state, 'pending');
+  assert.equal(awaiting[3].state, 'pending');
+  assert.equal(closeAdvice(baseReverse, false).safe, false);
+
+  // Claim broadcast in mempool: safe to close tab if no other open swap
+  const claimBroadcast: ExternalSwap = {
+    ...baseReverse,
+    state: 'CLAIM_BROADCAST',
+    paymentSent: true,
+    funded: true,
+    fundingTxid: 'aa'.repeat(32),
+    claimTxid: 'bb'.repeat(32),
+    claimFeeSat: 139,
+  };
+  const broadcastSteps = swapSteps(claimBroadcast, 1);
+  assert.equal(broadcastSteps[2].state, 'done');
+  assert.equal(broadcastSteps[3].state, 'active');
+  assert.equal(closeAdvice(claimBroadcast, false).safe, true);
+  assert.equal(closeAdvice(claimBroadcast, true).safe, false);
+
+  // Claimed complete
+  const claimed: ExternalSwap = { ...claimBroadcast, state: 'CLAIMED', claimHeight: 981_217 };
+  const claimedSteps = swapSteps(claimed, 2);
+  assert.deepEqual(
+    claimedSteps.map(s => s.state),
+    ['done', 'done', 'done', 'done']
+  );
+  assert.equal(closeAdvice(claimed, false).safe, true);
+
+  // Submarine settled
+  const subSettled: ExternalSwap = {
+    ...baseReverse,
+    direction: 'submarine',
+    state: 'SETTLED',
+    paymentSent: true,
+    funded: true,
+    confirmations: 3,
+    paykitProof: undefined,
+  };
+  const subSteps = swapSteps(subSettled, 3);
+  assert.equal(subSteps[0].label, 'HTLC contract verified');
+  assert.deepEqual(
+    subSteps.map(s => s.state),
+    ['done', 'done', 'done', 'done']
+  );
 });
