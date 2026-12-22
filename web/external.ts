@@ -301,7 +301,7 @@ export function createExternalEngine(
           rec.fundingValueSat = hit.value;
           rec.fundingHeight = hit.blockHeight;
           rec.previouslyFunded = true;
-          if (rec.state === 'PAYING' || rec.state === 'CREATED') {
+          if (rec.state === 'PAYING' || rec.state === 'CREATED' || rec.state === 'FUNDING') {
             rec.state = hit.confirmed ? 'FUNDED' : 'FUNDING';
           }
           dirty = true;

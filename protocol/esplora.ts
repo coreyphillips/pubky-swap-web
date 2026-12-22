@@ -47,11 +47,9 @@ interface Backend {
   cooldownUntil: number;
 }
 
-function scripthashHex(scriptPubKey: Uint8Array): string {
-  const digest = sha256(scriptPubKey);
-  const reversed = new Uint8Array(digest.length);
-  for (let i = 0; i < digest.length; i++) reversed[i] = digest[digest.length - 1 - i];
-  return hex.encode(reversed);
+/** Esplora scripthash: forward (unreversed) SHA-256 hex of scriptPubKey. */
+export function scripthashHex(scriptPubKey: Uint8Array): string {
+  return hex.encode(sha256(scriptPubKey));
 }
 
 class HttpStatusError extends Error {

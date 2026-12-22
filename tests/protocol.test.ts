@@ -54,6 +54,7 @@ import {
 } from '../protocol/paykit.js';
 import { EncryptedVault } from '../protocol/vault.js';
 import { DEFAULT_MAINNET_PROVIDER } from '../shared.js';
+import { scripthashHex } from '../protocol/esplora.js';
 import { defaultConfig } from '../web/providers.js';
 import {
   endpointIdToPubky,
@@ -64,6 +65,15 @@ import {
   z32Decode,
   z32Encode,
 } from '../protocol/z32.js';
+
+test('Esplora scripthashHex uses forward (unreversed) SHA-256 of scriptPubKey', () => {
+  const spk = addressToScriptPubKey('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', 'mainnet');
+  // SHA-256(0014751e76e8199196d454941c45d1b3a323f1433bd6) unreversed for Esplora /scripthash/
+  assert.equal(
+    scripthashHex(spk),
+    '99c4e97c3114f4506a2988062a531757219105364262c541f57707891660b881'
+  );
+});
 
 test('default mainnet provider is a valid bare z32 Pubky ID', () => {
   assert.equal(DEFAULT_MAINNET_PROVIDER, 'q9x5sfjbpajdebk45b9jashgb86iem7rnwpmu16px3ens63xzwro');
