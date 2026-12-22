@@ -29,6 +29,7 @@ export const defaultConfig: SwapConfig = {
   chainUrl: esploraDefaults.mainnet.chainUrl,
   backupChainUrl: esploraDefaults.mainnet.backupChainUrl,
   paykitGateway: DEFAULT_PAYKIT_GATEWAY,
+  reverseConfirmations: 1,
 };
 
 export function sessionOnly(): boolean {
@@ -61,6 +62,13 @@ export function preferredConfig(): SwapConfig {
       chainUrl: typeof parsed.chainUrl === 'string' && parsed.chainUrl ? parsed.chainUrl : esploraDefaults[network].chainUrl,
       backupChainUrl: typeof parsed.backupChainUrl === 'string' && parsed.backupChainUrl ? parsed.backupChainUrl : esploraDefaults[network].backupChainUrl,
       paykitGateway: typeof parsed.paykitGateway === 'string' && parsed.paykitGateway ? parsed.paykitGateway : DEFAULT_PAYKIT_GATEWAY,
+      reverseConfirmations:
+        typeof parsed.reverseConfirmations === 'number' &&
+        Number.isInteger(parsed.reverseConfirmations) &&
+        parsed.reverseConfirmations >= 1 &&
+        parsed.reverseConfirmations <= 12
+          ? parsed.reverseConfirmations
+          : 1,
     };
   } catch {
     storageBlocked = true;
@@ -77,6 +85,7 @@ export function rememberConfig(next: SwapConfig): SwapConfig {
     chainUrl: next.chainUrl.trim().replace(/\/+$/, ''),
     ...(next.backupChainUrl?.trim() ? { backupChainUrl: next.backupChainUrl.trim().replace(/\/+$/, '') } : {}),
     paykitGateway: next.paykitGateway.trim().replace(/\/+$/, '') || DEFAULT_PAYKIT_GATEWAY,
+    reverseConfirmations: next.reverseConfirmations ?? 1,
   };
   memoryConfig = clean;
   try {

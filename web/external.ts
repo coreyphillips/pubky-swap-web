@@ -111,6 +111,7 @@ export function createExternalEngine(
   }
 ) {
   const { network, provider, negotiation, chainUrl, backupChainUrl, paykitGateway } = config;
+  const reverseClaimConfirmations = config.reverseConfirmations ?? 1;
   const parsedProvider = provider.trim() ? parseProviderAddress(provider) : undefined;
   const providerPubky = parsedProvider?.pubky ?? '';
   const policy = policyForNetwork(network);
@@ -210,7 +211,7 @@ export function createExternalEngine(
       feeSat: r.feeSat,
       serviceFeeSat: r.serviceFeeSat,
       onchainFeeSat: r.onchainFeeSat,
-      confirmations: r.confirmations,
+      confirmations: sub ? r.confirmations : Math.min(r.confirmations, reverseClaimConfirmations),
       timeoutBlocks: r.timeoutBlocks,
       createdAt: r.createdAt,
       state: r.state,
@@ -359,7 +360,8 @@ export function createExternalEngine(
     ) {
       const depth = height - rec.fundingHeight + 1;
       const cutoff = rec.refundHeight - CLAIM_SAFETY_BLOCKS;
-      if (depth >= rec.confirmations && height < cutoff) {
+      const requiredConfs = Math.min(rec.confirmations, reverseClaimConfirmations);
+      if (depth >= requiredConfs && height < cutoff) {
         const redeemScript = hex.decode(rec.htlcScriptHex);
         const destSpk = addressToScriptPubKey(rec.destinationAddress, network);
         const rate = (await c.estimateFeeRateSatPerVb(2)) ?? 2;
@@ -460,7 +462,10 @@ export function createExternalEngine(
         feeSat: q.fee_sat,
         serviceFeeSat: q.service_fee_sat ?? q.fee_sat,
         onchainFeeSat: q.onchain_fee_sat ?? 0,
-        confirmations: effectiveConfirmations(policy, q.required_confirmations),
+        confirmations:
+          input.direction === 'reverse'
+            ? reverseClaimConfirmations
+            : effectiveConfirmations(policy, q.required_confirmations),
         timeoutBlocks: q.htlc_timeout_blocks,
         fundWithinSecs: q.fund_within_secs,
         paykitSigned: negotiated.mode !== 'native',
@@ -638,7 +643,10 @@ export function createExternalEngine(
         feeSat: activeQuote.quote.fee_sat,
         serviceFeeSat: activeQuote.quote.service_fee_sat ?? activeQuote.quote.fee_sat,
         onchainFeeSat: activeQuote.quote.onchain_fee_sat ?? 0,
-        confirmations: effectiveConfirmations(policy, activeQuote.quote.required_confirmations),
+        confirmations:
+          reviewed.direction === 'reverse'
+            ? reverseClaimConfirmations
+            : effectiveConfirmations(policy, activeQuote.quote.required_confirmations),
         timeoutBlocks: activeQuote.quote.htlc_timeout_blocks,
         refundHeight: committed.accept.timeout_block_height,
         expiresAt: Math.max(activeQuote.quote.valid_until_unix * 1000, invoiceExpiresAtMs),

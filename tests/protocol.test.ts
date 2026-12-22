@@ -80,6 +80,7 @@ test('default mainnet provider is a valid bare z32 Pubky ID', () => {
   assert.equal(isBareZ32(DEFAULT_MAINNET_PROVIDER), true);
   assert.equal(defaultConfig.network, 'mainnet');
   assert.equal(defaultConfig.provider, DEFAULT_MAINNET_PROVIDER);
+  assert.equal(defaultConfig.reverseConfirmations, 1);
   const parsed = parseProviderAddress(DEFAULT_MAINNET_PROVIDER);
   assert.equal(parsed.pubky, DEFAULT_MAINNET_PROVIDER);
   assert.equal(parsed.endpointIdHex.length, 64);

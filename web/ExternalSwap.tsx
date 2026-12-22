@@ -982,6 +982,19 @@ export function Settings({ engine }: Props) {
             </label>
 
             <label>
+              Reverse swap claim confirmations
+              <select
+                value={config.reverseConfirmations ?? 1}
+                onChange={e => edit({ ...config, reverseConfirmations: Number(e.target.value) })}
+              >
+                <option value={1}>1 confirmation (fastest, default)</option>
+                <option value={2}>2 confirmations</option>
+                <option value={3}>3 confirmations</option>
+                <option value={6}>6 confirmations</option>
+              </select>
+            </label>
+
+            <label>
               Esplora API URL
               <input
                 type="url"

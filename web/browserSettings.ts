@@ -50,6 +50,7 @@ export interface SwapConfig {
   chainUrl: string;
   backupChainUrl?: string;
   paykitGateway: string;
+  reverseConfirmations?: number;
 }
 
 export function validateSwapConfig(config: SwapConfig): void {
@@ -65,6 +66,14 @@ export function validateSwapConfig(config: SwapConfig): void {
   }
   if (config.paykitGateway.trim()) {
     validateEndpoint(config.paykitGateway, 'Paykit gateway', true);
+  }
+  if (
+    config.reverseConfirmations !== undefined &&
+    (!Number.isInteger(config.reverseConfirmations) ||
+      config.reverseConfirmations < 1 ||
+      config.reverseConfirmations > 12)
+  ) {
+    throw new PublicError('Reverse claim confirmations must be between 1 and 12.');
   }
 }
 
