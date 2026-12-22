@@ -4,6 +4,7 @@ export type Direction = 'reverse' | 'submarine';
 export type Mode = 'demo' | 'quotes' | 'wallet' | 'external';
 export type NegotiationMode = 'auto' | 'paykit-cap-core' | 'paykit-cap' | 'native';
 
+export const DEFAULT_MAINNET_PROVIDER = 'q9x5sfjbpajdebk45b9jashgb86iem7rnwpmu16px3ens63xzwro';
 export const DEFAULT_PAYKIT_GATEWAY = 'https://pkarr.pubky.org';
 
 export function toWireNetwork(network: SwapNetwork): WireNetwork {

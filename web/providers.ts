@@ -1,4 +1,9 @@
-import { DEFAULT_PAYKIT_GATEWAY, type NegotiationMode, type SwapNetwork } from '../shared.js';
+import {
+  DEFAULT_MAINNET_PROVIDER,
+  DEFAULT_PAYKIT_GATEWAY,
+  type NegotiationMode,
+  type SwapNetwork,
+} from '../shared.js';
 import { esploraDefaults } from '../protocol/esplora.js';
 import { PubkySwapRpcClient } from '../protocol/iroh.js';
 import { effectiveMinAmountSat, type SwapOffer } from '../protocol/messages.js';
@@ -18,10 +23,11 @@ let memoryConfig: SwapConfig | undefined;
 let storageBlocked = false;
 
 export const defaultConfig: SwapConfig = {
-  network: 'signet',
-  provider: '',
+  network: 'mainnet',
+  provider: DEFAULT_MAINNET_PROVIDER,
   negotiation: 'auto',
-  chainUrl: esploraDefaults.signet.chainUrl,
+  chainUrl: esploraDefaults.mainnet.chainUrl,
+  backupChainUrl: esploraDefaults.mainnet.backupChainUrl,
   paykitGateway: DEFAULT_PAYKIT_GATEWAY,
 };
 
@@ -45,7 +51,12 @@ export function preferredConfig(): SwapConfig {
         : 'auto';
     return {
       network,
-      provider: typeof parsed.provider === 'string' ? parsed.provider : '',
+      provider:
+        typeof parsed.provider === 'string' && parsed.provider.trim()
+          ? parsed.provider
+          : network === 'mainnet'
+            ? DEFAULT_MAINNET_PROVIDER
+            : '',
       negotiation,
       chainUrl: typeof parsed.chainUrl === 'string' && parsed.chainUrl ? parsed.chainUrl : esploraDefaults[network].chainUrl,
       backupChainUrl: typeof parsed.backupChainUrl === 'string' && parsed.backupChainUrl ? parsed.backupChainUrl : esploraDefaults[network].backupChainUrl,

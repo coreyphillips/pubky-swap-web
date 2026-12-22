@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { hex } from '@scure/base';
 import { parse as parseToml } from 'smol-toml';
 import {
+  DEFAULT_MAINNET_PROVIDER,
   PublicError,
   fromWireNetwork,
   type Direction,
@@ -66,7 +67,7 @@ export async function createServerEngine(
   mode: 'quotes' | 'wallet',
   notify: () => void
 ): Promise<Engine> {
-  let network: SwapNetwork = 'signet';
+  let network: SwapNetwork = 'mainnet';
   let providerUri = env.PUBKY_SWAP_PROVIDER?.trim() ?? '';
   let negotiation: NegotiationMode = (env.PUBKY_SWAP_NEGOTIATION as NegotiationMode) || 'auto';
   let storePath = '';
@@ -99,6 +100,7 @@ export async function createServerEngine(
     macaroonHex = readFileSync(macaroonFile, 'utf8').trim();
   } else {
     if (env.PUBKY_SWAP_NETWORK) network = fromWireNetwork(env.PUBKY_SWAP_NETWORK);
+    if (!providerUri && network === 'mainnet') providerUri = DEFAULT_MAINNET_PROVIDER;
   }
 
   if (!providerUri) {

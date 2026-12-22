@@ -17,7 +17,13 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { DEFAULT_PAYKIT_GATEWAY, PublicError, type NegotiationMode, type SwapNetwork } from '../shared.js';
+import {
+  DEFAULT_MAINNET_PROVIDER,
+  DEFAULT_PAYKIT_GATEWAY,
+  PublicError,
+  type NegotiationMode,
+  type SwapNetwork,
+} from '../shared.js';
 import { esploraDefaults } from '../protocol/esplora.js';
 import { resolvePaykitProfile, selectOnchainEndpoint } from '../protocol/paykit.js';
 import { isBareZ32, normalizePubky } from '../protocol/z32.js';
@@ -64,6 +70,9 @@ function providerLabel(config: SwapConfig) {
   if (!config.provider.trim()) return 'No provider configured (set in Advanced or try Demo)';
   const saved = savedProviders(config.network).find(item => item.provider === config.provider);
   const short = config.provider.slice(0, 10) + '...' + config.provider.slice(-6);
+  if (config.network === 'mainnet' && config.provider === DEFAULT_MAINNET_PROVIDER) {
+    return (saved?.name ?? 'Default mainnet provider') + ' · ' + short;
+  }
   return saved ? saved.name + ' · ' + short : short;
 }
 
@@ -842,6 +851,12 @@ export function Settings({ engine }: Props) {
                   edit({
                     ...config,
                     network,
+                    provider:
+                      network === engine.config.network
+                        ? engine.config.provider
+                        : network === 'mainnet'
+                          ? DEFAULT_MAINNET_PROVIDER
+                          : '',
                     chainUrl: esploraDefaults[network].chainUrl,
                     backupChainUrl: esploraDefaults[network].backupChainUrl,
                   });

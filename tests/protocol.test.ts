@@ -53,6 +53,8 @@ import {
   type V1RfqMessage,
 } from '../protocol/paykit.js';
 import { EncryptedVault } from '../protocol/vault.js';
+import { DEFAULT_MAINNET_PROVIDER } from '../shared.js';
+import { defaultConfig } from '../web/providers.js';
 import {
   endpointIdToPubky,
   isBareZ32,
@@ -62,6 +64,16 @@ import {
   z32Decode,
   z32Encode,
 } from '../protocol/z32.js';
+
+test('default mainnet provider is a valid bare z32 Pubky ID', () => {
+  assert.equal(DEFAULT_MAINNET_PROVIDER, 'q9x5sfjbpajdebk45b9jashgb86iem7rnwpmu16px3ens63xzwro');
+  assert.equal(isBareZ32(DEFAULT_MAINNET_PROVIDER), true);
+  assert.equal(defaultConfig.network, 'mainnet');
+  assert.equal(defaultConfig.provider, DEFAULT_MAINNET_PROVIDER);
+  const parsed = parseProviderAddress(DEFAULT_MAINNET_PROVIDER);
+  assert.equal(parsed.pubky, DEFAULT_MAINNET_PROVIDER);
+  assert.equal(parsed.endpointIdHex.length, 64);
+});
 
 function uuidOf(byte: number): string {
   const h = byte.toString(16).padStart(2, '0');

@@ -49,7 +49,7 @@ Pubky Swap Web integrates Paykit across three layers:
 
 ## How Browser Swaps Work
 
-1. **Choose a provider in Advanced**: Enter any Pubky Swap provider's 52-char z32 Pubky ID (or `z32@https://relay` for a custom Iroh relay) and click **Test connection** to inspect its live offer, limits, fees, and `paykit-cap-v1` support. Or click **Try offline demo** to practice immediately with simulated swaps and real Paykit signed proofs.
+1. **Default provider (or choose your own in Advanced)**: The browser app defaults to **Mainnet** with the public Pubky Swap provider `q9x5sfjbpajdebk45b9jashgb86iem7rnwpmu16px3ens63xzwro` (`mempool.space` Esplora with `blockstream.info` failover). Open **Advanced** at any time to switch networks, enter a different provider's 52-char z32 Pubky ID (or `z32@https://relay` for a custom Iroh relay), save providers, and click **Test connection** to inspect its live offer, limits, fees, and `paykit-cap-v1` support. You can also click **Try offline demo** to practice with simulated swaps and real Paykit signed proofs.
 2. **Review swap**:
    - **Reverse (Lightning to on-chain)**: Enter the on-chain amount and a native SegWit/Taproot receive address (or a Paykit `pubky://` ID). Pubky Swap Web negotiates a live quote, verifies all fee and timelock bounds, creates the P2WSH HTLC contract, independently verifies the script and hold invoice hash/amount, and automatically broadcasts your claim transaction once the provider's HTLC reaches the required confirmations.
    - **Submarine (on-chain to Lightning)**: Paste a fresh fixed-amount BOLT 11 invoice and a refund address. After verifying the HTLC contract, send the exact deposit amount in one output. Once confirmed, the provider pays your invoice; if unpaid past the timeout height, you can broadcast a refund from Swap Details.
@@ -91,7 +91,7 @@ Open `http://127.0.0.1:3132`.
 | Mode | Command | Capabilities |
 | --- | --- | --- |
 | Demo | `npm start` | Offline simulated reverse and submarine swaps with real Paykit signed proofs |
-| Quotes | `PUBKY_SWAP_NETWORK=signet PUBKY_SWAP_PROVIDER=<z32> npm start -- --quotes` | Request live quotes over Iroh without a wallet |
+| Quotes | `npm start -- --quotes` | Request live quotes from the default mainnet provider (or override with `PUBKY_SWAP_NETWORK` and `PUBKY_SWAP_PROVIDER`) |
 | Wallet | `PUBKY_SWAP_CONFIG=./wallet.toml npm start -- --wallet` | Automated swaps with LND REST, Esplora, and single-use login link auth |
 
 Copy [`config.example.toml`](config.example.toml) outside the checkout for wallet mode. Mainnet wallet mode additionally requires `PUBKY_SWAP_ALLOW_MAINNET=1`.
