@@ -1,0 +1,20 @@
+# Copy outside the checkout. Give each wallet and network its own store.
+network = "regtest"
+provider = "<provider-pubky-z32>"
+negotiation = "auto"
+
+[storage]
+store = "~/.pubky-swap-web/regtest-wallet.json"
+
+[esplora]
+url = "http://127.0.0.1:3002"
+# backup_url = "https://blockstream.info/api"
+
+[paykit]
+# Optional Pubky homeserver gateway for resolving Capability Descriptors and public Payment Endpoints.
+gateway = "https://pkarr.pubky.org"
+
+[lnd]
+url = "https://127.0.0.1:8080"
+# Path to a narrowly scoped hex macaroon file (never commit credentials).
+macaroon_file = "~/.lnd/data/chain/bitcoin/regtest/swap.macaroon.hex"
