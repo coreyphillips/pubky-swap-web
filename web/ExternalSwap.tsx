@@ -78,29 +78,6 @@ function providerLabel(config: SwapConfig) {
   return (saved ? saved.name + ' · ' + short : short) + ' · ' + confLabel;
 }
 
-function FlowSteps({ current }: { current: 1 | 2 | 3 }) {
-  const items: Array<[1 | 2 | 3, string]> = [
-    [1, 'Setup'],
-    [2, 'Review'],
-    [3, 'Protect'],
-  ];
-  return (
-    <ol className="flow-steps" aria-label="Swap creation steps">
-      {items.map(([num, label]) => {
-        const state = num < current ? 'done' : num === current ? 'active' : 'pending';
-        return (
-          <li key={num} className={'flow-step ' + state} aria-current={num === current ? 'step' : undefined}>
-            <span className="flow-num" aria-hidden="true">
-              {num < current ? <Check size={12} strokeWidth={2.8} /> : num}
-            </span>
-            <span>{label}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 function Backup({ engine, saved }: Props & { saved?: () => void }) {
   const [failed, fail] = useState(false);
   function download() {
@@ -504,7 +481,6 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
           <h1>{protect ? 'Swap recovery' : 'Review swap'}</h1>
           <NetworkBadge network={network} />
         </div>
-        <FlowSteps current={protect ? 3 : 2} />
         {review.paykitSigned && (
           <p className="verified note">
             <ShieldCheck size={16} /> Provider signed this quote with Paykit Capabilities ({review.negotiated.mode})
@@ -578,7 +554,6 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
           <h1>Swap Bitcoin</h1>
           <NetworkBadge network={network} />
         </div>
-        <FlowSteps current={1} />
         <p className="swap-intro" aria-live="polite">
           {reverse
             ? 'Pay a Lightning hold invoice to receive bitcoin on-chain (supports Paykit Pubky IDs).'

@@ -271,42 +271,6 @@ code, pre { font: 12.5px/1.5 ui-monospace, monospace; white-space: pre-wrap; ove
 }
 .preset-chip:hover { color: var(--ink); border-color: var(--accent); }
 .preset-chip.active { background: var(--pale); color: var(--accent); border-color: var(--accent); }
-.flow-steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  list-style: none;
-  padding: 0;
-}
-.flow-step {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border-radius: 11px;
-  background: var(--wash);
-  color: var(--soft);
-  font-size: 12.5px;
-  font-weight: 580;
-  border: 1px solid transparent;
-}
-.flow-step.active { background: var(--pale); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); font-weight: 660; }
-.flow-step.done { color: var(--green); }
-.flow-num {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--paper);
-  color: inherit;
-  border: 1px solid var(--line);
-  flex: none;
-}
-.flow-step.active .flow-num { background: var(--accent); color: var(--onkey); border-color: var(--accent); }
-.flow-step.done .flow-num { background: var(--green); color: #fff; border-color: var(--green); }
 .passphrase-hints { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 12.5px; }
 .passphrase-hint { display: inline-flex; align-items: center; gap: 5px; font-weight: 580; }
 .passphrase-hint.ok { color: var(--green); }
